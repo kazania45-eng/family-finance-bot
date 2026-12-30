@@ -1,5 +1,5 @@
 """
-Family Finance AI — MVP 0.4
+Family Finance AI — MVP 0.5
 """
 import asyncio
 import os
@@ -42,7 +42,8 @@ async def cmd_start(message: Message):
         "или пришли фото чека 📸\n\n"
         "Команды:\n"
         "/month — расходы за месяц\n"
-        "/last — последние 10 операций"
+        "/last — последние 10 операций\n"
+        "/categories — расходы по категориям"
     )
 
 
@@ -72,6 +73,17 @@ async def cmd_last(message: Message):
     await message.answer("🧾 Последние операции:\n" + "\n".join(lines))
 
 
+@dp.message(Command("categories"))
+async def cmd_categories(message: Message):
+    m = db.get_or_create_member(message.from_user.id)
+    rows = db.category_report(m.id)
+    if not rows:
+        await message.answer("Пока нет данных по категориям за этот месяц.")
+        return
+    lines = [f"{cat}: {total:.2f} ₽" for cat, total in rows[:20]]
+    await message.answer("📊 Расходы по категориям за месяц:\n" + "\n".join(lines))
+
+
 async def _handle_receipt(message: Message):
     m = db.get_or_create_member(message.from_user.id)
     await message.answer("🧾 Распознаю чек…")
@@ -98,16 +110,22 @@ async def _handle_receipt(message: Message):
         await message.answer("Не удалось определить сумму. Попробуй другое фото.")
         return
 
-    db.add_transaction(
+    tx = db.add_transaction(
         member_id=m.id,
         amount=amount,
         tx_type=data.get("type", "expense"),
         category=data.get("category", "прочее"),
-        description=data.get("merchant", "") or data.get("description", ""),
+        description=data.get("description", ""),
+        merchant=data.get("merchant", ""),
     )
+    items = data.get("items") or []
+    if items:
+        db.add_items(tx.id, m.id, items)
+
     sign = "−" if data.get("type", "expense") == "expense" else "+"
     await message.answer(
-        f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}"
+        f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}\n"
+        f"Товаров: {len(items)}"
     )
 
 
@@ -154,6 +172,7 @@ async def handle_text(message: Message):
 
 async def main():
     db.init_db()
+    db.seed_categories()
     print("Бот запущен. Ctrl+C — остановить.")
     await dp.start_polling(bot)
 
