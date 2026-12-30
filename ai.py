@@ -1,6 +1,5 @@
 """
 Вызов DeepSeek через OpenAI-совместимый клиент.
-base_url перенаправляет запрос на api.deepseek.com — OpenAI не используется.
 """
 import os
 import json
@@ -10,7 +9,7 @@ from openai import OpenAI
 client = OpenAI(
     api_key=os.getenv("DEEPSEEK_API_KEY"),
     base_url="https://api.deepseek.com",
-    timeout=60.0,          # ← таймаут, чтобы бот не зависал навсегда
+    timeout=60.0,
 )
 
 SYSTEM_PROMPT = """Ты — финансовый помощник. Пользователь пишет текстом о трате или доходе.
@@ -21,7 +20,6 @@ SYSTEM_PROMPT = """Ты — финансовый помощник. Пользо�
 
 
 def _clean_json(content: str) -> dict:
-    """Убирает обёртку ```json ... ``` и парсит JSON."""
     content = content.strip()
     if content.startswith("```"):
         content = content.strip("`")
@@ -32,7 +30,6 @@ def _clean_json(content: str) -> dict:
 
 
 def parse_transaction(text: str) -> dict:
-    """Разбирает свободный текст в структуру транзакции через DeepSeek."""
     try:
         resp = client.chat.completions.create(
             model="deepseek-flash",
@@ -42,14 +39,12 @@ def parse_transaction(text: str) -> dict:
             ],
             temperature=0,
         )
-        content = resp.choices[0].message.content
-        return _clean_json(content)
+        return _clean_json(resp.choices[0].message.content)
     except Exception as e:
         return {"error": str(e)}
 
 
 def parse_receipt(image_bytes: bytes) -> dict:
-    """Распознаёт чек по фото через DeepSeek Vision (deepseek-flash)."""
     b64 = base64.b64encode(image_bytes).decode()
     try:
         resp = client.chat.completions.create(
@@ -74,7 +69,6 @@ def parse_receipt(image_bytes: bytes) -> dict:
             ],
             temperature=0,
         )
-        content = resp.choices[0].message.content
-        return _clean_json(content)
+        return _clean_json(resp.choices[0].message.content)
     except Exception as e:
         return {"error": str(e)}

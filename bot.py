@@ -1,12 +1,11 @@
 """
-Family Finance AI — MVP 0.3
-Три независимых аккаунта. Семейная аналитика отключена (share_scope=private).
+Family Finance AI — MVP 0.4
 """
 import asyncio
 import os
 from dotenv import load_dotenv
 
-load_dotenv()  # локально читает .env; на Bothost просто ничего не делает
+load_dotenv()
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
@@ -24,7 +23,6 @@ dp = Dispatcher()
 
 
 def _safe_amount(value) -> float:
-    """Приводит сумму к float, даже если модель вернула строку."""
     try:
         return float(str(value).replace(",", ".").replace(" ", ""))
     except Exception:
@@ -75,7 +73,6 @@ async def cmd_last(message: Message):
 
 
 async def _handle_receipt(message: Message):
-    """Общая логика для фото и документа-картинки."""
     m = db.get_or_create_member(message.from_user.id)
     await message.answer("🧾 Распознаю чек…")
     try:
@@ -121,7 +118,6 @@ async def handle_photo(message: Message):
 
 @dp.message(F.document)
 async def handle_document(message: Message):
-    # Принимаем только картинки, отправленные «файлом»
     if message.document and (message.document.mime_type or "").startswith("image/"):
         await _handle_receipt(message)
     else:
@@ -157,11 +153,7 @@ async def handle_text(message: Message):
 
 
 async def main():
-    try:
-        db.init_db()
-    except Exception as e:
-        print(f"Ошибка подключения к базе данных: {e}")
-        raise
+    db.init_db()
     print("Бот запущен. Ctrl+C — остановить.")
     await dp.start_polling(bot)
 
