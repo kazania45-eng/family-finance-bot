@@ -34,9 +34,11 @@ def _safe_amount(value) -> float:
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     m = db.get_or_create_member(message.from_user.id, message.from_user.first_name or "Пользователь")
+    name = m.name
+    member_id = m.id
     await message.answer(
-        f"Привет, {m.name}! 👋\n"
-        f"Твой аккаунт создан (ID: {m.id}).\n\n"
+        f"Привет, {name}! 👋\n"
+        f"Твой аккаунт создан (ID: {member_id}).\n\n"
         "Пиши траты текстом, например:\n"
         "«потратил 500 на продукты»\n"
         "или пришли фото чека 📸\n\n"
