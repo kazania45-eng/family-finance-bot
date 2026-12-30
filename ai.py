@@ -10,6 +10,7 @@ from openai import OpenAI
 client = OpenAI(
     api_key=os.getenv("DEEPSEEK_API_KEY"),
     base_url="https://api.deepseek.com",
+    timeout=60.0,          # ← таймаут, чтобы бот не зависал навсегда
 )
 
 SYSTEM_PROMPT = """Ты — финансовый помощник. Пользователь пишет текстом о трате или доходе.
@@ -17,6 +18,17 @@ SYSTEM_PROMPT = """Ты — финансовый помощник. Пользо�
 {"amount": число, "type": "expense" или "income", "category": "краткая категория", "description": "краткое описание"}
 Пример: "потратил 500 на продукты" -> {"amount": 500, "type": "expense", "category": "продукты", "description": "продукты"}
 Если непонятно — верни {"error": "не удалось разобрать"}."""
+
+
+def _clean_json(content: str) -> dict:
+    """Убирает обёртку ```json ... ``` и парсит JSON."""
+    content = content.strip()
+    if content.startswith("```"):
+        content = content.strip("`")
+        if content.startswith("json"):
+            content = content[4:]
+        content = content.strip()
+    return json.loads(content)
 
 
 def parse_transaction(text: str) -> dict:
@@ -30,10 +42,8 @@ def parse_transaction(text: str) -> dict:
             ],
             temperature=0,
         )
-        content = resp.choices[0].message.content.strip()
-        if content.startswith("```"):
-            content = content.strip("`").replace("json", "", 1).strip()
-        return json.loads(content)
+        content = resp.choices[0].message.content
+        return _clean_json(content)
     except Exception as e:
         return {"error": str(e)}
 
@@ -64,9 +74,7 @@ def parse_receipt(image_bytes: bytes) -> dict:
             ],
             temperature=0,
         )
-        content = resp.choices[0].message.content.strip()
-        if content.startswith("```"):
-            content = content.strip("`").replace("json", "", 1).strip()
-        return json.loads(content)
+        content = resp.choices[0].message.content
+        return _clean_json(content)
     except Exception as e:
         return {"error": str(e)}
