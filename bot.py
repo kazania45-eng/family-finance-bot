@@ -1,12 +1,12 @@
 """
-Family Finance AI — MVP 0.2
+Family Finance AI — MVP 0.3
 Три независимых аккаунта. Семейная аналитика отключена (share_scope=private).
 """
 import asyncio
 import os
 from dotenv import load_dotenv
 
-load_dotenv()  # локально читает .env; на Render/Bothost просто ничего не делает
+load_dotenv()  # локально читает .env; на Bothost просто ничего не делает
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
@@ -21,6 +21,14 @@ if not TOKEN:
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
+
+
+def _safe_amount(value) -> float:
+    """Приводит сумму к float, даже если модель вернула строку."""
+    try:
+        return float(str(value).replace(",", ".").replace(" ", ""))
+    except Exception:
+        return 0.0
 
 
 @dp.message(Command("start"))
@@ -64,31 +72,58 @@ async def cmd_last(message: Message):
     await message.answer("🧾 Последние операции:\n" + "\n".join(lines))
 
 
-@dp.message(F.photo)
-async def handle_photo(message: Message):
+async def _handle_receipt(message: Message):
+    """Общая логика для фото и документа-картинки."""
     m = db.get_or_create_member(message.from_user.id)
     await message.answer("🧾 Распознаю чек…")
-    photo = message.photo[-1]
-    file = await bot.download(photo)
-    image_bytes = file.read()
+    try:
+        if message.photo:
+            file = await bot.download(message.photo[-1])
+        else:
+            file = await bot.download(message.document)
+        image_bytes = file.read()
+    except Exception as e:
+        await message.answer(f"Не удалось скачать файл: {e}")
+        return
+
     data = ai.parse_receipt(image_bytes)
-    if "error" in data:
+    if "error" in data or "amount" not in data:
         await message.answer(
-            f"Не удалось распознать: {data['error']}\n"
+            f"Не удалось распознать: {data.get('error', 'нет суммы')}\n"
             "Попробуй сфотографировать чек крупнее и ровнее."
         )
         return
+
+    amount = _safe_amount(data["amount"])
+    if amount <= 0:
+        await message.answer("Не удалось определить сумму. Попробуй другое фото.")
+        return
+
     db.add_transaction(
         member_id=m.id,
-        amount=float(data["amount"]),
+        amount=amount,
         tx_type=data.get("type", "expense"),
         category=data.get("category", "прочее"),
         description=data.get("merchant", "") or data.get("description", ""),
     )
     sign = "−" if data.get("type", "expense") == "expense" else "+"
     await message.answer(
-        f"✅ Записано: {sign}{data['amount']} ₽ · {data.get('category', 'прочее')}"
+        f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}"
     )
+
+
+@dp.message(F.photo)
+async def handle_photo(message: Message):
+    await _handle_receipt(message)
+
+
+@dp.message(F.document)
+async def handle_document(message: Message):
+    # Принимаем только картинки, отправленные «файлом»
+    if message.document and (message.document.mime_type or "").startswith("image/"):
+        await _handle_receipt(message)
+    else:
+        await message.answer("Пришли, пожалуйста, фото чека (как картинку).")
 
 
 @dp.message(F.text & ~F.text.startswith("/"))
@@ -96,24 +131,35 @@ async def handle_text(message: Message):
     m = db.get_or_create_member(message.from_user.id)
     await message.answer("🤔 Разбираю…")
     data = ai.parse_transaction(message.text)
-    if "error" in data:
-        await message.answer(f"Не понял: {data['error']}\nПопробуй: «потратил 500 на продукты»")
+    if "error" in data or "amount" not in data:
+        await message.answer(
+            f"Не понял: {data.get('error', 'нет суммы')}\n"
+            "Попробуй: «потратил 500 на продукты»"
+        )
+        return
+    amount = _safe_amount(data["amount"])
+    if amount <= 0:
+        await message.answer("Не удалось определить сумму. Попробуй ещё раз.")
         return
     db.add_transaction(
         member_id=m.id,
-        amount=float(data["amount"]),
-        tx_type=data["type"],
+        amount=amount,
+        tx_type=data.get("type", "expense"),
         category=data.get("category", "прочее"),
         description=data.get("description", ""),
     )
-    sign = "−" if data["type"] == "expense" else "+"
+    sign = "−" if data.get("type", "expense") == "expense" else "+"
     await message.answer(
-        f"✅ Записано: {sign}{data['amount']} ₽ · {data.get('category', 'прочее')}"
+        f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}"
     )
 
 
 async def main():
-    db.init_db()
+    try:
+        db.init_db()
+    except Exception as e:
+        print(f"Ошибка подключения к базе данных: {e}")
+        raise
     print("Бот запущен. Ctrl+C — остановить.")
     await dp.start_polling(bot)
 
