@@ -1,12 +1,12 @@
 """
-Family Finance AI — MVP 0.1
+Family Finance AI — MVP 0.2
 Три независимых аккаунта. Семейная аналитика отключена (share_scope=private).
 """
 import asyncio
 import os
 from dotenv import load_dotenv
 
-load_dotenv()  # локально читает .env; на Render просто ничего не делает
+load_dotenv()  # локально читает .env; на Render/Bothost просто ничего не делает
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
@@ -30,11 +30,11 @@ async def cmd_start(message: Message):
         f"Привет, {m.name}! 👋\n"
         f"Твой аккаунт создан (ID: {m.id}).\n\n"
         "Пиши траты текстом, например:\n"
-        "«потратил 500 на продукты»\n\n"
+        "«потратил 500 на продукты»\n"
+        "или пришли фото чека 📸\n\n"
         "Команды:\n"
         "/month — расходы за месяц\n"
-        "/last — последние 10 операций\n\n"
-        "Семейный вид пока отключён — у каждого свой бюджет."
+        "/last — последние 10 операций"
     )
 
 
@@ -62,6 +62,33 @@ async def cmd_last(message: Message):
         sign = "−" if t.type == "expense" else "+"
         lines.append(f"{sign}{t.amount:.2f} ₽ · {t.category} · {t.created_at:%d.%m %H:%M}")
     await message.answer("🧾 Последние операции:\n" + "\n".join(lines))
+
+
+@dp.message(F.photo)
+async def handle_photo(message: Message):
+    m = db.get_or_create_member(message.from_user.id)
+    await message.answer("🧾 Распознаю чек…")
+    photo = message.photo[-1]
+    file = await bot.download(photo)
+    image_bytes = file.read()
+    data = ai.parse_receipt(image_bytes)
+    if "error" in data:
+        await message.answer(
+            f"Не удалось распознать: {data['error']}\n"
+            "Попробуй сфотографировать чек крупнее и ровнее."
+        )
+        return
+    db.add_transaction(
+        member_id=m.id,
+        amount=float(data["amount"]),
+        tx_type=data.get("type", "expense"),
+        category=data.get("category", "прочее"),
+        description=data.get("merchant", "") or data.get("description", ""),
+    )
+    sign = "−" if data.get("type", "expense") == "expense" else "+"
+    await message.answer(
+        f"✅ Записано: {sign}{data['amount']} ₽ · {data.get('category', 'прочее')}"
+    )
 
 
 @dp.message(F.text & ~F.text.startswith("/"))
