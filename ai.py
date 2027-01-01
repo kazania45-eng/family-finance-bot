@@ -1,10 +1,19 @@
 """
-Вызов DeepSeek. Распознавание текста и чеков с иерархией категорий.
+Вызов DeepSeek: текст, чек, ручной ввод маркетплейсов + QR через proverkacheka.
 """
 import os
 import json
 import base64
+import io
+import requests
+from PIL import Image
+from pyzbar.pyzbar import decode
 from openai import OpenAI
+
+try:
+    from db import CATEGORY_RULES
+except Exception:
+    CATEGORY_RULES = {}
 
 client = OpenAI(
     api_key=os.getenv("DEEPSEEK_API_KEY"),
@@ -24,19 +33,47 @@ RECEIPT_PROMPT = """Ты — финансовый помощник. Это фо�
   "amount": итоговая сумма чека,
   "type": "expense",
   "merchant": "название магазина",
-  "category": "общая категория чека (продукты, wildberries, ozon, бытовая химия, косметика, одежда, дети, развлечения, транспорт, спорт, здоровье, жильё, связь, образование, подарки, прочее)",
+  "category": "общая категория чека (Продукты питания, Дом и хозяйство, Личные расходы, Здоровье, Семья и образование, Питомцы, Транспорт, Жильё и обязательные платежи, Подписки, Отдых и досуг, прочее)",
   "description": "краткое описание",
   "items": [
     {
       "name": "название товара как в чеке",
       "normalized_name": "краткое название без бренда и объёма, например 'молоко'",
+      "brand": "бренд/производитель, если виден",
+      "unit": "л, кг, шт, упак и т.п.",
       "price": цена за единицу,
       "quantity": количество,
-      "category": "подкатегория (мясо, рыба, овощи и фрукты, молочное, хлеб и выпечка, сладости, напитки, бакалея, заморозка, детское питание, стирка, уборка, посуда, бумага и гигиена, уход за кожей, декоративная, парфюм, волосы, взрослая, детская, обувь, аксессуары, кружки и секции, школа, развлечения, карманные деньги, канцелярия, кафе и рестораны, кино, подписки, игры, поездки, бензин, общественный, такси, парковка, ремонт авто, абонемент, экипировка, добавки, аптека, врачи, анализы, стоматология, квартира, электричество, интернет, ремонт, мебель, мобильная, курсы, книги, обучение, праздники, цветы, прочее)"
+      "category": "подкатегория из списка ниже",
+      "for_whom": "я, муж, дочь, семья или пусто",
+      "is_gift": true или false,
+      "confidence": 0.0..1.0
     }
   ]
 }
+Подкатегории: Мясо и птица, Рыба и морепродукты, Молочные продукты и яйца, Сыры, Овощи и фрукты, Хлеб и выпечка, Крупы и макароны, Сладости, Напитки, Кофе и чай, Готовая еда, Орехи и сухофрукты, Бытовая химия, Стирка и уборка, Бумажная продукция, Посуда и кухонные принадлежности, Текстиль, Мебель и техника, Ремонт и инструменты, Косметика и уход, Одежда и обувь, Парикмахерская и салоны, Хобби, Книги, Личные покупки, Аптека и витамины, Врачи и обследования, Стоматология, Школа и образование, Художественная школа и кружки, Карманные деньги, Питомцы, Бензин, Такси, Общественный транспорт, Ремонт автомобиля, Парковка, Коммунальные услуги, Интернет и связь, Аренда или ипотека, Страхование, Налоги, Подписки, Кафе и рестораны, Доставка еды, Путешествия, Бассейн и спорт, Развлечения, Подарки, Непредвиденные расходы.
 Если что-то не видно — верни {"error": "не удалось разобрать"}."""
+
+MARKETPLACE_PROMPT = """Ты — финансовый помощник. Пользователь вручную вносит покупку с маркетплейса (Wildberries или Ozon).
+Верни СТРОГО JSON без пояснений:
+{
+  "merchant": "Wildberries или Ozon",
+  "amount": итоговая сумма,
+  "type": "expense",
+  "category": "общая категория (Одежда и обувь, Косметика и уход, Детские товары, Дом и быт, Электроника, Книги, Аксессуары, прочее)",
+  "description": "краткое описание",
+  "items": [
+    {
+      "name": "название товара",
+      "normalized_name": "краткое название",
+      "price": цена,
+      "quantity": количество,
+      "category": "подкатегория",
+      "for_whom": "я, муж, дочь, семья или пусто",
+      "is_gift": true или false
+    }
+  ]
+}
+Если непонятно — {"error": "не удалось разобрать"}."""
 
 
 def _clean_json(content: str) -> dict:
@@ -47,6 +84,63 @@ def _clean_json(content: str) -> dict:
             content = content[4:]
         content = content.strip()
     return json.loads(content)
+
+
+def guess_category_from_rules(normalized_name: str) -> str | None:
+    name = (normalized_name or "").lower()
+    for keyword, cat in CATEGORY_RULES.items():
+        if keyword in name:
+            return cat
+    return None
+
+
+def extract_qr_from_image(image_bytes: bytes) -> str | None:
+    """Пытается найти и декодировать QR-код на изображении."""
+    try:
+        img = Image.open(io.BytesIO(image_bytes)).convert("L")
+        results = decode(img)
+        for r in results:
+            if r.type == "QRCODE":
+                return r.data.decode("utf-8")
+    except Exception:
+        pass
+    return None
+
+
+def parse_receipt_via_qr(qr_string: str) -> dict:
+    """Отправляет QR-строку в proverkacheka.com и возвращает данные чека."""
+    token = os.getenv("PROVERKACHEKA_TOKEN")
+    if not token:
+        return {"error": "no_token"}
+    try:
+        resp = requests.post(
+            "https://proverkacheka.com/api/v1/check/get",
+            json={"token": token, "qrraw": qr_string},
+            timeout=30,
+        )
+        data = resp.json()
+        if data.get("code") != 1:
+            return {"error": str(data.get("data", "api_error"))}
+        receipt = data.get("data", {}).get("json", {})
+        items = []
+        for it in receipt.get("items", []):
+            items.append({
+                "name": it.get("name", ""),
+                "normalized_name": it.get("name", "").lower().strip(),
+                "price": float(it.get("price", 0)) / 100,
+                "quantity": float(it.get("quantity", 1)),
+                "category": "прочее",
+            })
+        return {
+            "amount": float(receipt.get("totalSum", 0)) / 100,
+            "type": "expense",
+            "merchant": receipt.get("user", ""),
+            "category": "прочее",
+            "description": receipt.get("user", ""),
+            "items": items,
+        }
+    except Exception as e:
+        return {"error": str(e)}
 
 
 def parse_transaction(text: str) -> dict:
@@ -65,6 +159,7 @@ def parse_transaction(text: str) -> dict:
 
 
 def parse_receipt(image_bytes: bytes) -> dict:
+    """Распознаёт чек через DeepSeek Vision (fallback)."""
     b64 = base64.b64encode(image_bytes).decode()
     try:
         resp = client.chat.completions.create(
@@ -80,6 +175,28 @@ def parse_receipt(image_bytes: bytes) -> dict:
                         },
                     ],
                 }
+            ],
+            temperature=0,
+        )
+        data = _clean_json(resp.choices[0].message.content)
+        for it in data.get("items") or []:
+            if not it.get("category") or it.get("category") == "прочее":
+                guess = guess_category_from_rules(it.get("normalized_name") or it.get("name") or "")
+                if guess:
+                    it["category"] = guess
+                    it["confidence"] = max(float(it.get("confidence") or 0.5), 0.8)
+        return data
+    except Exception as e:
+        return {"error": str(e)}
+
+
+def parse_marketplace_text(text: str) -> dict:
+    try:
+        resp = client.chat.completions.create(
+            model="deepseek-flash",
+            messages=[
+                {"role": "system", "content": MARKETPLACE_PROMPT},
+                {"role": "user", "content": text},
             ],
             temperature=0,
         )

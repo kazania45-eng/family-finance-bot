@@ -1,5 +1,5 @@
 """
-Family Finance AI — MVP 0.5
+Family Finance AI — MVP 0.7
 """
 import asyncio
 import os
@@ -29,6 +29,10 @@ def _safe_amount(value) -> float:
         return 0.0
 
 
+def _pct(val: float, total: float) -> str:
+    return f"{(val / total * 100):.1f}%" if total else "0.0%"
+
+
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
     m = db.get_or_create_member(message.from_user.id, message.from_user.first_name or "Пользователь")
@@ -37,13 +41,18 @@ async def cmd_start(message: Message):
     await message.answer(
         f"Привет, {name}! 👋\n"
         f"Твой аккаунт создан (ID: {member_id}).\n\n"
-        "Пиши траты текстом, например:\n"
-        "«потратил 500 на продукты»\n"
-        "или пришли фото чека 📸\n\n"
+        "Пиши траты текстом: «потратил 500 на продукты»\n"
+        "Пришли фото чека 📸\n"
+        "Маркетплейсы: /wb платье дочери 2500 или /ozon крем 800\n\n"
         "Команды:\n"
         "/month — расходы за месяц\n"
         "/last — последние 10 операций\n"
-        "/categories — расходы по категориям"
+        "/categories — по категориям\n"
+        "/merchants — по магазинам\n"
+        "/wb_report — Wildberries по категориям\n"
+        "/ozon_report — Ozon по категориям\n"
+        "/total_report — всё с процентами\n"
+        "/whom — по «для кого»"
     )
 
 
@@ -69,19 +78,120 @@ async def cmd_last(message: Message):
     lines = []
     for t in txs:
         sign = "−" if t.type == "expense" else "+"
-        lines.append(f"{sign}{t.amount:.2f} ₽ · {t.category} · {t.created_at:%d.%m %H:%M}")
+        merch = f" · {t.merchant}" if t.merchant else ""
+        lines.append(f"{sign}{t.amount:.2f} ₽ · {t.category}{merch} · {t.created_at:%d.%m %H:%M}")
     await message.answer("🧾 Последние операции:\n" + "\n".join(lines))
 
 
 @dp.message(Command("categories"))
 async def cmd_categories(message: Message):
     m = db.get_or_create_member(message.from_user.id)
-    rows = db.category_report(m.id)
+    rows = db.report_by_category(m.id)
     if not rows:
         await message.answer("Пока нет данных по категориям за этот месяц.")
         return
-    lines = [f"{cat}: {total:.2f} ₽" for cat, total in rows[:20]]
-    await message.answer("📊 Расходы по категориям за месяц:\n" + "\n".join(lines))
+    total = sum(v for _, v in rows)
+    lines = [f"Всего: {total:.2f} ₽"]
+    for cat, val in rows[:20]:
+        lines.append(f"{cat}: {val:.2f} ₽ ({_pct(val, total)})")
+    await message.answer("📊 Расходы по категориям:\n" + "\n".join(lines))
+
+
+@dp.message(Command("merchants"))
+async def cmd_merchants(message: Message):
+    m = db.get_or_create_member(message.from_user.id)
+    rows = db.report_by_merchant(m.id)
+    if not rows:
+        await message.answer("Пока нет данных по магазинам.")
+        return
+    total = sum(v for _, v in rows)
+    lines = [f"Всего: {total:.2f} ₽"]
+    for merch, val in rows[:20]:
+        lines.append(f"{merch}: {val:.2f} ₽ ({_pct(val, total)})")
+    await message.answer("🛒 Расходы по магазинам:\n" + "\n".join(lines))
+
+
+async def _marketplace_report(message: Message, merchant: str, title: str):
+    m = db.get_or_create_member(message.from_user.id)
+    rows = db.report_by_category(m.id, merchant=merchant)
+    if not rows:
+        await message.answer(f"Пока нет покупок на {merchant}.")
+        return
+    total = sum(v for _, v in rows)
+    lines = [f"{merchant} всего: {total:.2f} ₽"]
+    for cat, val in rows:
+        lines.append(f"{cat}: {val:.2f} ₽ ({_pct(val, total)})")
+    await message.answer(f"{title}:\n" + "\n".join(lines))
+
+
+@dp.message(Command("wb_report"))
+async def cmd_wb_report(message: Message):
+    await _marketplace_report(message, "Wildberries", "🛒 Wildberries по категориям")
+
+
+@dp.message(Command("ozon_report"))
+async def cmd_ozon_report(message: Message):
+    await _marketplace_report(message, "Ozon", "🛒 Ozon по категориям")
+
+
+@dp.message(Command("total_report"))
+async def cmd_total_report(message: Message):
+    m = db.get_or_create_member(message.from_user.id)
+    rows = db.report_by_category(m.id)
+    if not rows:
+        await message.answer("Пока нет данных.")
+        return
+    total = sum(v for _, v in rows)
+    lines = [f"Всего: {total:.2f} ₽"]
+    for cat, val in rows[:15]:
+        lines.append(f"{cat}: {val:.2f} ₽ ({_pct(val, total)})")
+    await message.answer("📊 Общий отчёт по категориям:\n" + "\n".join(lines))
+
+
+@dp.message(Command("whom"))
+async def cmd_whom(message: Message):
+    m = db.get_or_create_member(message.from_user.id)
+    rows = db.report_by_whom(m.id)
+    if not rows:
+        await message.answer("Пока нет данных по «для кого».")
+        return
+    total = sum(v for _, v in rows)
+    lines = [f"Всего: {total:.2f} ₽"]
+    for whom, val in rows:
+        lines.append(f"{whom}: {val:.2f} ₽ ({_pct(val, total)})")
+    await message.answer("👤 Расходы по «для кого»:\n" + "\n".join(lines))
+
+
+async def _marketplace_input(message: Message, merchant: str, title: str):
+    text = message.text.split(maxsplit=1)
+    if len(text) < 2 or not text[1].strip():
+        await message.answer(f"Напиши после команды, что купила: /{merchant.lower()} платье дочери 2500")
+        return
+    m = db.get_or_create_member(message.from_user.id)
+    data = ai.parse_marketplace_text(f"{merchant}: {text[1].strip()}")
+    if "error" in data or "amount" not in data:
+        await message.answer(f"Не понял: {data.get('error', 'нет суммы')}")
+        return
+    amount = _safe_amount(data["amount"])
+    tx = db.add_transaction(
+        member_id=m.id, amount=amount, tx_type="expense",
+        category=data.get("category", "прочее"),
+        description=data.get("description", ""), merchant=merchant
+    )
+    items = data.get("items") or []
+    if items:
+        db.add_items(tx.id, m.id, items)
+    await message.answer(f"✅ {title}: −{amount:.2f} ₽ · {data.get('category', 'прочее')}")
+
+
+@dp.message(Command("wb"))
+async def cmd_wb(message: Message):
+    await _marketplace_input(message, "Wildberries", "WB")
+
+
+@dp.message(Command("ozon"))
+async def cmd_ozon(message: Message):
+    await _marketplace_input(message, "Ozon", "Ozon")
 
 
 async def _handle_receipt(message: Message):
@@ -97,10 +207,24 @@ async def _handle_receipt(message: Message):
         await message.answer(f"Не удалось скачать файл: {e}")
         return
 
-    data = ai.parse_receipt(image_bytes)
-    if "error" in data or "amount" not in data:
+    # 1. Пробуем QR через proverkacheka
+    qr = ai.extract_qr_from_image(image_bytes)
+    data = None
+    source = ""
+    if qr:
+        data = ai.parse_receipt_via_qr(qr)
+        if data and "error" not in data:
+            source = "📎 QR"
+
+    # 2. Fallback на DeepSeek Vision
+    if not data or "error" in data:
+        data = ai.parse_receipt(image_bytes)
+        if "error" not in data:
+            source = "🤖 Vision"
+
+    if not data or "error" in data or "amount" not in data:
         await message.answer(
-            f"Не удалось распознать: {data.get('error', 'нет суммы')}\n"
+            f"Не удалось распознать: {data.get('error', 'нет суммы') if data else 'пусто'}\n"
             "Попробуй сфотографировать чек крупнее и ровнее."
         )
         return
@@ -124,58 +248,7 @@ async def _handle_receipt(message: Message):
 
     sign = "−" if data.get("type", "expense") == "expense" else "+"
     await message.answer(
-        f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}\n"
+        f"{source} ✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}\n"
         f"Товаров: {len(items)}"
     )
-
-
-@dp.message(F.photo)
-async def handle_photo(message: Message):
-    await _handle_receipt(message)
-
-
-@dp.message(F.document)
-async def handle_document(message: Message):
-    if message.document and (message.document.mime_type or "").startswith("image/"):
-        await _handle_receipt(message)
-    else:
-        await message.answer("Пришли, пожалуйста, фото чека (как картинку).")
-
-
-@dp.message(F.text & ~F.text.startswith("/"))
-async def handle_text(message: Message):
-    m = db.get_or_create_member(message.from_user.id)
-    await message.answer("🤔 Разбираю…")
-    data = ai.parse_transaction(message.text)
-    if "error" in data or "amount" not in data:
-        await message.answer(
-            f"Не понял: {data.get('error', 'нет суммы')}\n"
-            "Попробуй: «потратил 500 на продукты»"
-        )
-        return
-    amount = _safe_amount(data["amount"])
-    if amount <= 0:
-        await message.answer("Не удалось определить сумму. Попробуй ещё раз.")
-        return
-    db.add_transaction(
-        member_id=m.id,
-        amount=amount,
-        tx_type=data.get("type", "expense"),
-        category=data.get("category", "прочее"),
-        description=data.get("description", ""),
-    )
-    sign = "−" if data.get("type", "expense") == "expense" else "+"
-    await message.answer(
-        f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}"
-    )
-
-
-async def main():
-    db.init_db()
-    db.seed_categories()
-    print("Бот запущен. Ctrl+C — остановить.")
-    await dp.start_polling(bot)
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
+       

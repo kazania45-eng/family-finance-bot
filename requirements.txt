@@ -3,3 +3,7 @@ sqlalchemy>=2.1
 openai>=3.76
 python-dotenv>=1.2
 psycopg[binary]>=3.2
+pyzbar>=0.1.9
+opencv-python-headless>=4.8
+Pillow>=10.0
+requests>=2.31
