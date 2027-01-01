@@ -6,7 +6,7 @@ import os
 from datetime import datetime
 from sqlalchemy import (
     create_engine, Column, Integer, String, Float, DateTime, ForeignKey,
-    Text, Boolean, inspect, text
+    Text, Boolean, inspect, text, BigInteger
 )
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
@@ -22,7 +22,7 @@ Base = declarative_base()
 class Member(Base):
     __tablename__ = "members"
     id = Column(Integer, primary_key=True)
-    telegram_id = Column(Integer, unique=True, nullable=False, index=True)
+    telegram_id = Column(BigInteger, unique=True, nullable=False, index=True) 
     name = Column(String(100), nullable=False)
     role = Column(String(20), default="adult")
     share_scope = Column(String(20), default="private")
