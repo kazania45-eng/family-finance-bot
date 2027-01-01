@@ -124,12 +124,15 @@ def parse_receipt_via_qr(qr_string: str) -> dict:
         receipt = data.get("data", {}).get("json", {})
         items = []
         for it in receipt.get("items", []):
+            name = it.get("name", "")
+            # уточняем категорию по словарю
+            guess = guess_category_from_rules(name.lower())
             items.append({
-                "name": it.get("name", ""),
-                "normalized_name": it.get("name", "").lower().strip(),
+                "name": name,
+                "normalized_name": name.lower().strip(),
                 "price": float(it.get("price", 0)) / 100,
                 "quantity": float(it.get("quantity", 1)),
-                "category": "прочее",
+                "category": guess or "прочее",
             })
         return {
             "amount": float(receipt.get("totalSum", 0)) / 100,

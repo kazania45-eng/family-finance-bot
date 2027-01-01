@@ -251,4 +251,55 @@ async def _handle_receipt(message: Message):
         f"{source} ✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}\n"
         f"Товаров: {len(items)}"
     )
-       
+
+
+@dp.message(F.photo)
+async def handle_photo(message: Message):
+    await _handle_receipt(message)
+
+
+@dp.message(F.document)
+async def handle_document(message: Message):
+    if message.document and (message.document.mime_type or "").startswith("image/"):
+        await _handle_receipt(message)
+    else:
+        await message.answer("Пришли, пожалуйста, фото чека (как картинку).")
+
+
+@dp.message(F.text & ~F.text.startswith("/"))
+async def handle_text(message: Message):
+    m = db.get_or_create_member(message.from_user.id)
+    await message.answer("🤔 Разбираю…")
+    data = ai.parse_transaction(message.text)
+    if "error" in data or "amount" not in data:
+        await message.answer(
+            f"Не понял: {data.get('error', 'нет суммы')}\n"
+            "Попробуй: «потратил 500 на продукты»"
+        )
+        return
+    amount = _safe_amount(data["amount"])
+    if amount <= 0:
+        await message.answer("Не удалось определить сумму. Попробуй ещё раз.")
+        return
+    db.add_transaction(
+        member_id=m.id,
+        amount=amount,
+        tx_type=data.get("type", "expense"),
+        category=data.get("category", "прочее"),
+        description=data.get("description", ""),
+    )
+    sign = "−" if data.get("type", "expense") == "expense" else "+"
+    await message.answer(
+        f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}"
+    )
+
+
+async def main():
+    db.init_db()
+    db.seed_categories()
+    print("Бот запущен. Ctrl+C — остановить.")
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
