@@ -1,5 +1,5 @@
 """
-Family Finance AI — MVP 0.9
+Family Finance AI — MVP 1.0
 """
 import asyncio
 import os
@@ -249,6 +249,8 @@ async def _handle_receipt(message: Message):
         category=data.get("category", "прочее"),
         description=data.get("description", ""),
         merchant=data.get("merchant", ""),
+        for_whom=data.get("for_whom", ""),
+        is_gift=data.get("is_gift", False),
     )
     items = data.get("items") or []
     if items:
@@ -286,7 +288,7 @@ async def handle_document(message: Message):
 
 
 @dp.message(F.text & ~F.text.startswith("/"))
-async def ss(message: Message):
+async def handle_text(message: Message):
     m = db.get_or_create_member(message.from_user.id)
     await message.answer("🤔 Разбираю…")
     data = ai.parse_transaction(message.text)
@@ -310,8 +312,10 @@ async def ss(message: Message):
         is_gift=data.get("is_gift", False),
     )
     sign = "−" if data.get("type", "expense") == "expense" else "+"
+    whom = f" · для {data['for_whom']}" if data.get("for_whom") else ""
+    gift = " 🎁" if data.get("is_gift") else ""
     await message.answer(
-        f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}"
+        f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}{whom}{gift}"
     )
 
 
