@@ -303,7 +303,6 @@ async def handle_text(message: Message):
         await message.answer("Не удалось определить сумму. Попробуй ещё раз.")
         return
 
-    # Принудительно определяем «для кого» по тексту
     low = message.text.lower()
     for_whom = data.get("for_whom", "")
     if not for_whom:
@@ -319,11 +318,11 @@ async def handle_text(message: Message):
             for_whom = "семья"
     data["for_whom"] = for_whom
 
-    # Принудительно определяем подарок
     if "подар" in low:
         data["is_gift"] = True
         if data.get("category") in (None, "", "прочее"):
             data["category"] = "Подарки"
+
     db.add_transaction(
         member_id=m.id,
         amount=amount,
@@ -339,6 +338,7 @@ async def handle_text(message: Message):
     await message.answer(
         f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}{whom}{gift}"
     )
+
 
 @dp.message(Command("price"))
 async def cmd_price(message: Message):
@@ -390,11 +390,41 @@ async def cmd_basket(message: Message):
     await message.answer("🧺 Продуктовая корзина:\n" + "\n".join(lines))
 
 
+@dp.message(Command("whoami"))
+async def cmd_whoami(message: Message):
+    m = db.get_or_create_member(message.from_user.id, message.from_user.first_name or "Пользователь")
+    await message.answer(
+        f"👤 {m.name}\nID: {m.id}\nTelegram ID: {m.telegram_id}\nРоль: {m.role}"
+    )
+
+
 @dp.message(Command("family"))
 async def cmd_family(message: Message):
-    rows = db.family_summary()
-    lines = [f"{name}: {exp:.2f} ₽" for name, exp in rows]
-    await message.answer("👨‍👩‍👧 Семья за месяц:\n" + "\n".join(lines))
+    try:
+        rows = db.family_summary()
+        if not rows:
+            await message.answer("В семье пока никого нет.")
+            return
+        lines = [f"{name} (id {mid}, {role}): {exp:.2f} ₽" for name, mid, role, exp in rows]
+        await message.answer("👨‍👩‍👧 Семья за месяц:\n" + "\n".join(lines))
+    except Exception as e:
+        await message.answer(f"Ошибка в /family: {e}")
+
+
+@dp.message(Command("invite"))
+async def cmd_invite(message: Message):
+    parts = message.text.split(maxsplit=2)
+    if len(parts) < 3:
+        await message.answer("Напиши: /invite <telegram_id> <имя>")
+        return
+    try:
+        tg_id = int(parts[1])
+    except ValueError:
+        await message.answer("Telegram ID должен быть числом.")
+        return
+    name = parts[2].strip()
+    m = db.get_or_create_member(tg_id, name)
+    await message.answer(f"✅ Участник {m.name} добавлен (id {m.id}). Пусть напишет /start боту.")
 
 
 @dp.message(Command("fix"))
@@ -430,40 +460,6 @@ async def cmd_fixwhom(message: Message):
     else:
         await message.answer("Не удалось изменить.")
 
-# ── Семья ──────────────────────────────────────────────────────────────
-
-@dp.message(Command("whoami"))
-async def cmd_whoami(message: Message):
-    m = db.get_or_create_member(message.from_user.id, message.from_user.first_name or "Пользователь")
-    await message.answer(
-        f"👤 {m.name}\nID: {m.id}\nTelegram ID: {m.telegram_id}\nРоль: {m.role}"
-    )
-
-
-@dp.message(Command("family"))
-async def cmd_family(message: Message):
-    rows = db.family_summary()
-    lines = [f"{name} (id {mid}, {role}): {exp:.2f} ₽" for name, mid, role, exp in rows]
-    await message.answer("👨‍👩‍👧 Семья за месяц:\n" + "\n".join(lines))
-
-
-@dp.message(Command("invite"))
-async def cmd_invite(message: Message):
-    parts = message.text.split(maxsplit=2)
-    if len(parts) < 3:
-        await message.answer("Напиши: /invite <telegram_id> <имя>")
-        return
-    try:
-        tg_id = int(parts[1])
-    except ValueError:
-        await message.answer("Telegram ID должен быть числом.")
-        return
-    name = parts[2].strip()
-    m = db.get_or_create_member(tg_id, name)
-    await message.answer(f"✅ Участник {m.name} добавлен (id {m.id}). Пусть напишет /start боту.")
-
-
-# ── Бюджеты ────────────────────────────────────────────────────────────
 
 @dp.message(Command("budget"))
 async def cmd_budget(message: Message):
@@ -492,8 +488,6 @@ async def cmd_budget(message: Message):
         lines.append(f"{cat}: {spent:.2f} / {lim:.2f} ₽ ({pct:.0f}%)")
     await message.answer("📊 Бюджеты:\n" + "\n".join(lines))
 
-
-# ── Регулярные платежи ─────────────────────────────────────────────────
 
 @dp.message(Command("recurring"))
 async def cmd_recurring(message: Message):
@@ -542,8 +536,6 @@ async def cmd_recurring(message: Message):
     await message.answer("🔁 Регулярные платежи:\n" + "\n".join(lines))
 
 
-# ── Напоминания (проверка раз в час) ───────────────────────────────────
-
 async def _reminder_loop():
     while True:
         try:
@@ -551,7 +543,7 @@ async def _reminder_loop():
             for name, mid, role, _ in members:
                 due = db.due_recurring(mid)
                 for r in due:
-                    member = db.find_member_by_tg_by_id(mid)
+                    member = db.find_member_by_id(mid)
                     if member:
                         try:
                             await bot.send_message(
