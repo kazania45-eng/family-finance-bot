@@ -1,5 +1,5 @@
 """
-Family Finance AI — MVP 0.8
+Family Finance AI — MVP 0.9
 """
 import asyncio
 import os
@@ -178,6 +178,8 @@ async def _marketplace_input(message: Message, merchant: str, title: str):
         await message.answer(f"Не понял: {data.get('error', 'нет суммы')}")
         return
     amount = _safe_amount(data["amount"])
+    if data.get("is_gift") and data.get("category") in (None, "", "прочее"):
+        data["category"] = "Подарки"
     tx = db.add_transaction(
         member_id=m.id, amount=amount, tx_type="expense",
         category=data.get("category", "прочее"),
@@ -189,7 +191,7 @@ async def _marketplace_input(message: Message, merchant: str, title: str):
         db.add_items(tx.id, m.id, items)
     whom = f" · для {tx.for_whom}" if tx.for_whom else ""
     gift = " 🎁" if tx.is_gift else ""
-    await message.answer(f"✅ {title}: −{amount:.2f} ₽ · {data.get('category', 'прочее')}{whom}{gift}")
+    await message.answer(f"✅ {title}: −{amount:.2f} ₽ · {data.get('category', 'прочее')}{gift}{whom}")
 
 
 @dp.message(Command("wb"))
@@ -215,7 +217,6 @@ async def _handle_receipt(message: Message):
         await message.answer(f"Не удалось скачать файл: {e}")
         return
 
-    # 1. Пробуем QR через proverkacheka
     qr = ai.extract_qr_from_image(image_bytes)
     data = None
     source = ""
@@ -224,7 +225,6 @@ async def _handle_receipt(message: Message):
         if data and "error" not in data:
             source = "📎 QR"
 
-    # 2. Fallback на DeepSeek Vision
     if not data or "error" in data:
         data = ai.parse_receipt(image_bytes)
         if "error" not in data:
@@ -254,7 +254,6 @@ async def _handle_receipt(message: Message):
     if items:
         db.add_items(tx.id, m.id, items)
 
-    # Разбивка по категориям для ответа
     cat_totals = {}
     for it in items:
         cat = it.get("category", "прочее")

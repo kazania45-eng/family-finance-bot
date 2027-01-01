@@ -59,7 +59,7 @@ MARKETPLACE_PROMPT = """Ты — финансовый помощник. Поль
   "merchant": "Wildberries или Ozon",
   "amount": итоговая сумма,
   "type": "expense",
-  "category": "общая категория (Одежда и обувь, Косметика и уход, Детские товары, Дом и быт, Электроника, Книги, Аксессуары, прочее)",
+  "category": "общая категория (Одежда и обувь, Косметика и уход, Детские товары, Дом и быт, Электроника, Книги, Аксессуары, Подарки, прочее)",
   "description": "краткое описание",
   "for_whom": "я, муж, дочь, семья, питомец или пусто",
   "is_gift": true или false,
@@ -69,13 +69,17 @@ MARKETPLACE_PROMPT = """Ты — финансовый помощник. Поль
       "normalized_name": "краткое название",
       "price": цена,
       "quantity": количество,
-      "category": "подкатегория",
+      "category": "подкатегория (если это подарок — Подарки)",
       "for_whom": "я, муж, дочь, семья, питомец или пусто",
       "is_gift": true или false
     }
   ]
 }
-Если непонятно — {"error": "не удалось разобрать"}."""
+ПРАВИЛА:
+1. Если в тексте есть слово «подарок» или «подарк» — ставь category="Подарки" и is_gift=true.
+2. Если указано «дочери», «мужу», «себе», «питомцу» — заполняй for_whom соответствующим значением (дочь, муж, я, питомец).
+3. Если это подарок и указано кому — for_whom тоже заполняй (например, «подарок дочери» → is_gift=true, for_whom="дочь").
+4. Если непонятно — {"error": "не удалось разобрать"}."""
 
 
 def _clean_json(content: str) -> dict:
@@ -244,6 +248,16 @@ def parse_marketplace_text(text: str) -> dict:
             ],
             temperature=0,
         )
-        return _clean_json(resp.choices[0].message.content)
+        data = _clean_json(resp.choices[0].message.content)
+        low = text.lower()
+        if "подар" in low:
+            data["is_gift"] = True
+            if data.get("category") in (None, "", "прочее"):
+                data["category"] = "Подарки"
+            for it in data.get("items") or []:
+                it["is_gift"] = True
+                if it.get("category") in (None, "", "прочее"):
+                    it["category"] = "Подарки"
+        return data
     except Exception as e:
         return {"error": str(e)}
