@@ -302,6 +302,28 @@ async def handle_text(message: Message):
     if amount <= 0:
         await message.answer("Не удалось определить сумму. Попробуй ещё раз.")
         return
+
+    # Принудительно определяем «для кого» по тексту
+    low = message.text.lower()
+    for_whom = data.get("for_whom", "")
+    if not for_whom:
+        if "дочер" in low or "дочк" in low:
+            for_whom = "дочь"
+        elif "муж" in low:
+            for_whom = "муж"
+        elif "себе" in low or "себя" in low or "мне" in low:
+            for_whom = "я"
+        elif "питом" in low or "кот" in low or "собак" in low:
+            for_whom = "питомец"
+        elif "семь" in low or "семей" in low:
+            for_whom = "семья"
+    data["for_whom"] = for_whom
+
+    # Принудительно определяем подарок
+    if "подар" in low:
+        data["is_gift"] = True
+        if data.get("category") in (None, "", "прочее"):
+            data["category"] = "Подарки"
     db.add_transaction(
         member_id=m.id,
         amount=amount,
