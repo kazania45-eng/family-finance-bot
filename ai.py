@@ -6,7 +6,7 @@ import json
 import base64
 import io
 import requests
-from PIL import Image
+from PIL import Image, ImageOps, ImageEnhance
 from pyzbar.pyzbar import decode
 from openai import OpenAI
 
@@ -44,13 +44,13 @@ RECEIPT_PROMPT = """Ты — финансовый помощник. Это фо�
       "price": цена за единицу,
       "quantity": количество,
       "category": "подкатегория из списка ниже",
-      "for_whom": "я, муж, дочь, семья или пусто",
+      "for_whom": "я, муж, дочь, семья, питомец или пусто",
       "is_gift": true или false,
       "confidence": 0.0..1.0
     }
   ]
 }
-Подкатегории: Мясо и птица, Рыба и морепродукты, Молочные продукты и яйца, Сыры, Овощи и фрукты, Хлеб и выпечка, Крупы и макароны, Сладости, Напитки, Кофе и чай, Готовая еда, Орехи и сухофрукты, Бытовая химия, Стирка и уборка, Бумажная продукция, Посуда и кухонные принадлежности, Текстиль, Мебель и техника, Ремонт и инструменты, Косметика и уход, Одежда и обувь, Парикмахерская и салоны, Хобби, Книги, Личные покупки, Аптека и витамины, Врачи и обследования, Стоматология, Школа и образование, Художественная школа и кружки, Карманные деньги, Питомцы, Бензин, Такси, Общественный транспорт, Ремонт автомобиля, Парковка, Коммунальные услуги, Интернет и связь, Аренда или ипотека, Страхование, Налоги, Подписки, Кафе и рестораны, Доставка еды, Путешествия, Бассейн и спорт, Развлечения, Подарки, Непредвиденные расходы.
+Подкатегории: Мясо и птица, Рыба и морепродукты, Молочные продукты и яйца, Сыры, Овощи и фрукты, Хлеб и выпечка, Крупы и макароны, Сладости, Напитки, Алкоголь, Кофе и чай, Готовая еда, Орехи и сухофрукты, Бытовая химия, Стирка и уборка, Бумажная продукция, Посуда и кухонные принадлежности, Текстиль, Мебель и техника, Ремонт и инструменты, Косметика и уход, Одежда и обувь, Парикмахерская и салоны, Хобби, Книги, Личные покупки, Аптека и витамины, Врачи и обследования, Стоматология, Школа и образование, Художественная школа и кружки, Карманные деньги, Питомцы, Бензин, Такси, Общественный транспорт, Ремонт автомобиля, Парковка, Коммунальные услуги, Интернет и связь, Аренда или ипотека, Страхование, Налоги, Подписки, Кафе и рестораны, Доставка еды, Путешествия, Бассейн и спорт, Развлечения, Подарки, Непредвиденные расходы.
 Если что-то не видно — верни {"error": "не удалось разобрать"}."""
 
 MARKETPLACE_PROMPT = """Ты — финансовый помощник. Пользователь вручную вносит покупку с маркетплейса (Wildberries или Ozon).
@@ -61,6 +61,8 @@ MARKETPLACE_PROMPT = """Ты — финансовый помощник. Поль
   "type": "expense",
   "category": "общая категория (Одежда и обувь, Косметика и уход, Детские товары, Дом и быт, Электроника, Книги, Аксессуары, прочее)",
   "description": "краткое описание",
+  "for_whom": "я, муж, дочь, семья, питомец или пусто",
+  "is_gift": true или false,
   "items": [
     {
       "name": "название товара",
@@ -68,7 +70,7 @@ MARKETPLACE_PROMPT = """Ты — финансовый помощник. Поль
       "price": цена,
       "quantity": количество,
       "category": "подкатегория",
-      "for_whom": "я, муж, дочь, семья или пусто",
+      "for_whom": "я, муж, дочь, семья, питомец или пусто",
       "is_gift": true или false
     }
   ]
@@ -94,14 +96,35 @@ def guess_category_from_rules(normalized_name: str) -> str | None:
     return None
 
 
+def _try_decode(img: Image.Image) -> str | None:
+    results = decode(img)
+    for r in results:
+        if r.type == "QRCODE":
+            return r.data.decode("utf-8")
+    return None
+
+
 def extract_qr_from_image(image_bytes: bytes) -> str | None:
-    """Пытается найти и декодировать QR-код на изображении."""
+    """Пытается найти и декодировать QR-код: оригинал → увеличенное → контрастное."""
     try:
-        img = Image.open(io.BytesIO(image_bytes)).convert("L")
-        results = decode(img)
-        for r in results:
-            if r.type == "QRCODE":
-                return r.data.decode("utf-8")
+        img = Image.open(io.BytesIO(image_bytes))
+        gray = img.convert("L")
+        qr = _try_decode(gray)
+        if qr:
+            return qr
+
+        # Увеличение в 2 раза
+        big = gray.resize((gray.width * 2, gray.height * 2))
+        qr = _try_decode(big)
+        if qr:
+            return qr
+
+        # Контраст + резкость
+        enh = ImageEnhance.Contrast(gray).enhance(2.0)
+        enh = ImageEnhance.Sharpness(enh).enhance(2.0)
+        qr = _try_decode(enh)
+        if qr:
+            return qr
     except Exception:
         pass
     return None
@@ -122,24 +145,42 @@ def parse_receipt_via_qr(qr_string: str) -> dict:
         if data.get("code") != 1:
             return {"error": str(data.get("data", "api_error"))}
         receipt = data.get("data", {}).get("json", {})
+        user = receipt.get("user", "") or ""
+        low_user = user.lower()
+        merchant = user
+        if "ozon" in low_user or "озон" in low_user:
+            merchant = "Ozon"
+        elif "wildberries" in low_user or "вайлдберриз" in low_user or "вб" in low_user:
+            merchant = "Wildberries"
+
         items = []
+        cats = {}
         for it in receipt.get("items", []):
             name = it.get("name", "")
-            # уточняем категорию по словарю
-            guess = guess_category_from_rules(name.lower())
+            guess = guess_category_from_rules(name.lower()) or "прочее"
+            price = float(it.get("price", 0)) / 100
+            qty = float(it.get("quantity", 1))
+            cats[guess] = cats.get(guess, 0) + price * qty
             items.append({
                 "name": name,
                 "normalized_name": name.lower().strip(),
-                "price": float(it.get("price", 0)) / 100,
-                "quantity": float(it.get("quantity", 1)),
-                "category": guess or "прочее",
+                "price": price,
+                "quantity": qty,
+                "category": guess,
             })
+        if len(cats) == 1:
+            common_cat = next(iter(cats))
+        elif len(cats) > 1:
+            common_cat = "смешанное"
+        else:
+            common_cat = "прочее"
+
         return {
             "amount": float(receipt.get("totalSum", 0)) / 100,
             "type": "expense",
-            "merchant": receipt.get("user", ""),
-            "category": "прочее",
-            "description": receipt.get("user", ""),
+            "merchant": merchant,
+            "category": common_cat,
+            "description": user,
             "items": items,
         }
     except Exception as e:

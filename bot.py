@@ -1,5 +1,5 @@
 """
-Family Finance AI — MVP 0.7
+Family Finance AI — MVP 0.8
 """
 import asyncio
 import os
@@ -43,7 +43,8 @@ async def cmd_start(message: Message):
         f"Твой аккаунт создан (ID: {member_id}).\n\n"
         "Пиши траты текстом: «потратил 500 на продукты»\n"
         "Пришли фото чека 📸\n"
-        "Маркетплейсы: /wb платье дочери 2500 или /ozon крем 800\n\n"
+        "Маркетплейсы: /wb платье дочери 2500 подарок\n"
+        "Или: /ozon крем 800 себе\n\n"
         "Команды:\n"
         "/month — расходы за месяц\n"
         "/last — последние 10 операций\n"
@@ -79,7 +80,9 @@ async def cmd_last(message: Message):
     for t in txs:
         sign = "−" if t.type == "expense" else "+"
         merch = f" · {t.merchant}" if t.merchant else ""
-        lines.append(f"{sign}{t.amount:.2f} ₽ · {t.category}{merch} · {t.created_at:%d.%m %H:%M}")
+        whom = f" · для {t.for_whom}" if t.for_whom else ""
+        gift = " 🎁" if getattr(t, "is_gift", False) else ""
+        lines.append(f"{sign}{t.amount:.2f} ₽ · {t.category}{merch}{whom}{gift} · {t.created_at:%d.%m %H:%M}")
     await message.answer("🧾 Последние операции:\n" + "\n".join(lines))
 
 
@@ -163,12 +166,14 @@ async def cmd_whom(message: Message):
 
 
 async def _marketplace_input(message: Message, merchant: str, title: str):
-    text = message.text.split(maxsplit=1)
-    if len(text) < 2 or not text[1].strip():
-        await message.answer(f"Напиши после команды, что купила: /{merchant.lower()} платье дочери 2500")
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        await message.answer(
+            f"Напиши после команды, что купила: /{merchant.lower()} платье дочери 2500 подарок"
+        )
         return
     m = db.get_or_create_member(message.from_user.id)
-    data = ai.parse_marketplace_text(f"{merchant}: {text[1].strip()}")
+    data = ai.parse_marketplace_text(f"{merchant}: {parts[1].strip()}")
     if "error" in data or "amount" not in data:
         await message.answer(f"Не понял: {data.get('error', 'нет суммы')}")
         return
@@ -176,12 +181,15 @@ async def _marketplace_input(message: Message, merchant: str, title: str):
     tx = db.add_transaction(
         member_id=m.id, amount=amount, tx_type="expense",
         category=data.get("category", "прочее"),
-        description=data.get("description", ""), merchant=merchant
+        description=data.get("description", ""), merchant=merchant,
+        for_whom=data.get("for_whom", ""), is_gift=data.get("is_gift", False)
     )
     items = data.get("items") or []
     if items:
         db.add_items(tx.id, m.id, items)
-    await message.answer(f"✅ {title}: −{amount:.2f} ₽ · {data.get('category', 'прочее')}")
+    whom = f" · для {tx.for_whom}" if tx.for_whom else ""
+    gift = " 🎁" if tx.is_gift else ""
+    await message.answer(f"✅ {title}: −{amount:.2f} ₽ · {data.get('category', 'прочее')}{whom}{gift}")
 
 
 @dp.message(Command("wb"))
@@ -246,11 +254,23 @@ async def _handle_receipt(message: Message):
     if items:
         db.add_items(tx.id, m.id, items)
 
+    # Разбивка по категориям для ответа
+    cat_totals = {}
+    for it in items:
+        cat = it.get("category", "прочее")
+        price = float(it.get("price") or 0)
+        qty = float(it.get("quantity") or 1)
+        cat_totals[cat] = cat_totals.get(cat, 0) + price * qty
+
     sign = "−" if data.get("type", "expense") == "expense" else "+"
-    await message.answer(
+    msg = (
         f"{source} ✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}\n"
         f"Товаров: {len(items)}"
     )
+    if cat_totals:
+        top = sorted(cat_totals.items(), key=lambda x: -x[1])[:5]
+        msg += "\nКатегории:\n" + "\n".join(f"  {cat}: {val:.2f} ₽" for cat, val in top)
+    await message.answer(msg)
 
 
 @dp.message(F.photo)

@@ -1,6 +1,6 @@
 """
 База данных: PostgreSQL (Neon).
-Категории (3 уровня), товары, «для кого», маркетплейсы, отчёты.
+Категории, товары, «для кого», подарки, маркетплейсы, отчёты.
 """
 import os
 from datetime import datetime
@@ -52,6 +52,8 @@ class Transaction(Base):
     category = Column(String(100), default="прочее")
     description = Column(Text, default="")
     merchant = Column(String(200), default="")
+    for_whom = Column(String(50), default="")     # я / муж / дочь / семья / питомец
+    is_gift = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
 
@@ -67,7 +69,7 @@ class TransactionItem(Base):
     price = Column(Float, nullable=False)
     quantity = Column(Float, default=1)
     category = Column(String(100), default="прочее")
-    for_whom = Column(String(50), default="")       # я / муж / дочь / семья
+    for_whom = Column(String(50), default="")
     is_gift = Column(Boolean, default=False)
     confidence = Column(Float, default=1.0)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
@@ -86,7 +88,7 @@ DEFAULT_CATEGORIES = {
     "Продукты питания": [
         "Мясо и птица", "Рыба и морепродукты", "Молочные продукты и яйца",
         "Сыры", "Овощи и фрукты", "Хлеб и выпечка", "Крупы и макароны",
-        "Сладости", "Напитки", "Кофе и чай", "Готовая еда",
+        "Сладости", "Напитки", "Алкоголь", "Кофе и чай", "Готовая еда",
         "Орехи и сухофрукты",
     ],
     "Дом и хозяйство": [
@@ -154,6 +156,14 @@ CATEGORY_RULES = {
     "кофе": "Кофе и чай",
     "вода": "Напитки",
     "сок": "Напитки",
+    "алкоголь": "Алкоголь",
+    "вино": "Алкоголь",
+    "пиво": "Алкоголь",
+    "водка": "Алкоголь",
+    "виски": "Алкоголь",
+    "коньяк": "Алкоголь",
+    "шампанск": "Алкоголь",
+    "сидр": "Алкоголь",
     "гель для стирки": "Стирка и уборка",
     "порошок": "Стирка и уборка",
     "шампунь": "Косметика и уход",
@@ -225,6 +235,10 @@ def _add_missing_columns():
         with engine.begin() as conn:
             if "merchant" not in cols:
                 conn.execute(text("ALTER TABLE transactions ADD COLUMN merchant VARCHAR(200) DEFAULT ''"))
+            if "for_whom" not in cols:
+                conn.execute(text("ALTER TABLE transactions ADD COLUMN for_whom VARCHAR(50) DEFAULT ''"))
+            if "is_gift" not in cols:
+                conn.execute(text("ALTER TABLE transactions ADD COLUMN is_gift BOOLEAN DEFAULT FALSE"))
 
 
 def init_db():
@@ -277,12 +291,14 @@ def get_or_create_member(telegram_id: int, name: str = "Пользователь
 
 def add_transaction(member_id: int, amount: float, tx_type: str,
                     category: str, description: str = "",
-                    merchant: str = "") -> Transaction:
+                    merchant: str = "", for_whom: str = "",
+                    is_gift: bool = False) -> Transaction:
     s = Session()
     try:
         tx = Transaction(
             member_id=member_id, amount=amount, type=tx_type,
-            category=category, description=description, merchant=merchant
+            category=category, description=description, merchant=merchant,
+            for_whom=(for_whom or "").strip().lower(), is_gift=bool(is_gift)
         )
         s.add(tx)
         s.commit()
