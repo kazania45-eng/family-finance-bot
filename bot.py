@@ -286,7 +286,7 @@ async def handle_document(message: Message):
 
 
 @dp.message(F.text & ~F.text.startswith("/"))
-async def handle_text(message: Message):
+async def ss(message: Message):
     m = db.get_or_create_member(message.from_user.id)
     await message.answer("🤔 Разбираю…")
     data = ai.parse_transaction(message.text)
@@ -306,6 +306,8 @@ async def handle_text(message: Message):
         tx_type=data.get("type", "expense"),
         category=data.get("category", "прочее"),
         description=data.get("description", ""),
+        for_whom=data.get("for_whom", ""),
+        is_gift=data.get("is_gift", False),
     )
     sign = "−" if data.get("type", "expense") == "expense" else "+"
     await message.answer(
