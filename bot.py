@@ -340,6 +340,96 @@ async def handle_text(message: Message):
         f"✅ Записано: {sign}{amount:.2f} ₽ · {data.get('category', 'прочее')}{whom}{gift}"
     )
 
+@dp.message(Command("price"))
+async def cmd_price(message: Message):
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer("Напиши: /price молоко")
+        return
+    m = db.get_or_create_member(message.from_user.id)
+    rows = db.price_history(m.id, parts[1].strip())
+    if not rows:
+        await message.answer("Не нашёл покупок этого товара.")
+        return
+    lines = []
+    for norm, name, price, qty, dt, merch in rows[:15]:
+        lines.append(f"{dt:%d.%m} · {price:.2f} ₽ · {merch or 'магазин'} · {name}")
+    await message.answer("💲 История цен:\n" + "\n".join(lines))
+
+
+@dp.message(Command("compare"))
+async def cmd_compare(message: Message):
+    m = db.get_or_create_member(message.from_user.id)
+    cur, prev = db.compare_months(m.id)
+    cats = set(cur) | set(prev)
+    if not cats:
+        await message.answer("Пока нет данных для сравнения.")
+        return
+    lines = []
+    for cat in sorted(cats):
+        c = cur.get(cat, 0)
+        p = prev.get(cat, 0)
+        if p == 0:
+            diff = "новое"
+        else:
+            pct = (c - p) / p * 100
+            diff = f"{pct:+.0f}%"
+        lines.append(f"{cat}: {c:.2f} ₽ (было {p:.2f}, {diff})")
+    await message.answer("📈 Сравнение с прошлым месяцем:\n" + "\n".join(lines[:20]))
+
+
+@dp.message(Command("basket"))
+async def cmd_basket(message: Message):
+    m = db.get_or_create_member(message.from_user.id)
+    rows = db.basket(m.id, 20)
+    if not rows:
+        await message.answer("Пока нет данных по корзине.")
+        return
+    lines = [f"{name}: {cnt} раз, всего {total:.2f} ₽, последняя {last:.2f} ₽"
+             for name, cnt, total, last in rows]
+    await message.answer("🧺 Продуктовая корзина:\n" + "\n".join(lines))
+
+
+@dp.message(Command("family"))
+async def cmd_family(message: Message):
+    rows = db.family_summary()
+    lines = [f"{name}: {exp:.2f} ₽" for name, exp in rows]
+    await message.answer("👨‍👩‍👧 Семья за месяц:\n" + "\n".join(lines))
+
+
+@dp.message(Command("fix"))
+async def cmd_fix(message: Message):
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer("Напиши: /fix Одежда и обувь")
+        return
+    m = db.get_or_create_member(message.from_user.id)
+    tx_id = db.last_transaction_id(m.id)
+    if not tx_id:
+        await message.answer("Нет операций для исправления.")
+        return
+    if db.update_transaction(tx_id, m.id, category=parts[1].strip()):
+        await message.answer(f"✅ Категория последней операции изменена на «{parts[1].strip()}»")
+    else:
+        await message.answer("Не удалось изменить.")
+
+
+@dp.message(Command("fixwhom"))
+async def cmd_fixwhom(message: Message):
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer("Напиши: /fixwhom дочь")
+        return
+    m = db.get_or_create_member(message.from_user.id)
+    tx_id = db.last_transaction_id(m.id)
+    if not tx_id:
+        await message.answer("Нет операций для исправления.")
+        return
+    if db.update_transaction(tx_id, m.id, for_whom=parts[1].strip().lower()):
+        await message.answer(f"✅ «Для кого» последней операции: {parts[1].strip()}")
+    else:
+        await message.answer("Не удалось изменить.")
+
 
 async def main():
     db.init_db()

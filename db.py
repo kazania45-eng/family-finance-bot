@@ -131,32 +131,180 @@ CATEGORY_RULES = {
     "йогурт": "Молочные продукты и яйца",
     "яйц": "Молочные продукты и яйца",
     "сыр": "Сыры",
+    "брынз": "Сыры",
+    "сулугуни": "Сыры",
+    "моцарелл": "Сыры",
+    "пармезан": "Сыры",
+    "чеддер": "Сыры",
+    "гауда": "Сыры",
+    "маасдам": "Сыры",
+    "камамбер": "Сыры",
+    "бри": "Сыры",
+    "дорблю": "Сыры",
+    "рокфор": "Сыры",
+    "фета": "Сыры",
+    "рикотт": "Сыры",
+    "маскарпоне": "Сыры",
+    "плавлен": "Сыры",
+    "колбасн сыр": "Сыры",
+    "адыгейск": "Сыры",
+    "осетинск": "Сыры",
+    "чанах": "Сыры",
+    "чечил": "Сыры",
+    "косичк": "Сыры",
     "куриц": "Мясо и птица",
     "курин": "Мясо и птица",
     "говяд": "Мясо и птица",
     "свинин": "Мясо и птица",
     "фарш": "Мясо и птица",
+    "индейк": "Мясо и птица",
+    "индюш": "Мясо и птица",
+    "баранин": "Мясо и птица",
+    "телятин": "Мясо и птица",
+    "утк": "Мясо и птица",
+    "гус": "Мясо и птица",
+    "кролик": "Мясо и птица",
+    "печен": "Мясо и птица",
+    "сердц": "Мясо и птица",
+    "желудк": "Мясо и птица",
+    "бедр": "Мясо и птица",
+    "крыл": "Мясо и птица",
+    "грудк": "Мясо и птица",
+    "окорочк": "Мясо и птица",
+    "шашлык": "Мясо и птица",
+    "колбас": "Мясо и птица",
+    "сосиск": "Мясо и птица",
+    "ветчин": "Мясо и птица",
+    "бекон": "Мясо и птица",
     "рыб": "Рыба и морепродукты",
     "яблок": "Овощи и фрукты",
     "банан": "Овощи и фрукты",
     "картоф": "Овощи и фрукты",
     "помидор": "Овощи и фрукты",
     "огурец": "Овощи и фрукты",
-    "хлеб": "Хлеб и выпечка",
-    "батон": "Хлеб и выпечка",
+    "морков": "Овощи и фрукты",
+    "свекл": "Овощи и фрукты",
+    "капуст": "Овощи и фрукты",
+    "лук": "Овощи и фрукты",
+    "чеснок": "Овощи и фрукты",
+    "перец": "Овощи и фрукты",
+    "баклажан": "Овощи и фрукты",
+    "кабачок": "Овощи и фрукты",
+    "тыкв": "Овощи и фрукты",
+    "редис": "Овощи и фрукты",
+    "редьк": "Овощи и фрукты",
+    "реп": "Овощи и фрукты",
+    "сельдерей": "Овощи и фрукты",
+    "петрушк": "Овощи и фрукты",
+    "укроп": "Овощи и фрукты",
+    "салат": "Овощи и фрукты",
+    "шпинат": "Овощи и фрукты",
+    "щавел": "Овощи и фрукты",
+    "брокколи": "Овощи и фрукты",
+    "спарж": "Овощи и фрукты",
+    "кукуруз": "Овощи и фрукты",
+    "горох": "Овощи и фрукты",
+    "фасол": "Овощи и фрукты",
+    "апельсин": "Овощи и фрукты",
+    "мандарин": "Овощи и фрукты",
+    "лимон": "Овощи и фрукты",
+    "грейпфрут": "Овощи и фрукты",
+    "лайм": "Овощи и фрукты",
+    "груш": "Овощи и фрукты",
+    "персик": "Овощи и фрукты",
+    "абрикос": "Овощи и фрукты",
+    "слив": "Овощи и фрукты",
+    "вишн": "Овощи и фрукты",
+    "черешн": "Овощи и фрукты",
+    "виноград": "Овощи и фрукты",
+    "арбуз": "Овощи и фрукты",
+    "дын": "Овощи и фрукты",
+    "киви": "Овощи и фрукты",
+    "ананас": "Овощи и фрукты",
+    "гранат": "Овощи и фрукты",
+    "хурм": "Овощи и фрукты",
+    "авокадо": "Овощи и фрукты",
+    "манго": "Овощи и фрукты",
+    "клубник": "Овощи и фрукты",
+    "земляник": "Овощи и фрукты",
+    "малин": "Овощи и фрукты",
+    "ежевик": "Овощи и фрукты",
+    "черник": "Овощи и фрукты",
+    "голубик": "Овощи и фрукты",
+    "смородин": "Овощи и фрукты",
+    "крыжовник": "Овощи и фрукты",
+    "клюкв": "Овощи и фрукты",
+    "брусник": "Овощи и фрукты",
+    "облепих": "Овощи и фрукты",
+    "рябин": "Овощи и фрукты",
+    "айв": "Овощи и фрукты",
+    "нектарин": "Овощи и фрукты",
+    "алыч": "Овощи и фрукты",
     "макарон": "Крупы и макароны",
     "рис": "Крупы и макароны",
     "греч": "Крупы и макароны",
     "сахар": "Крупы и макароны",
     "соль": "Крупы и макароны",
+    "пшен": "Крупы и макароны",
+    "манк": "Крупы и макароны",
+    "овсян": "Крупы и макароны",
+    "перлов": "Крупы и макароны",
+    "ячнев": "Крупы и макароны",
+    "кукурузн круп": "Крупы и макароны",
+    "булгур": "Крупы и макароны",
+    "кускус": "Крупы и макароны",
+    "полб": "Крупы и макароны",
+    "спагетти": "Крупы и макароны",
+    "вермишел": "Крупы и макароны",
+    "лапш": "Крупы и макароны",
+    "фунчоз": "Крупы и макароны",
+    "хлопь": "Крупы и макароны",
+    "геркулес": "Крупы и макароны",
+    "мук": "Крупы и макароны",
     "шоколад": "Сладости",
     "конфет": "Сладости",
     "печень": "Сладости",
+    "вафл": "Сладости",
+    "зефир": "Сладости",
+    "мармелад": "Сладости",
+    "пастил": "Сладости",
+    "карамел": "Сладости",
+    "драже": "Сладости",
+    "ирис": "Сладости",
+    "пряник": "Сладости",
+    "круассан": "Сладости",
+    "пирожн": "Сладости",
+    "торт": "Сладости",
+    "рулет": "Сладости",
+    "нутелл": "Сладости",
+    "жевательн": "Сладости",
+    "батончик": "Сладости",
+    "козинак": "Сладости",
+    "халва": "Сладости",
+    "лукум": "Сладости",
+    "рахат": "Сладости",
+    "безе": "Сладости",
+    "эклер": "Сладости",
+    "профитрол": "Сладости",
+    "маффин": "Сладости",
+    "капкейк": "Сладости",
+    "чизкейк": "Сладости",
+    "тирамису": "Сладости",
+    "морожен": "Сладости",
+    "сорбет": "Сладости",
+    "желе": "Сладости",
+    "пудинг": "Сладости",
+    "сироп": "Сладости",
+    "сгущенк": "Сладости",
+    "варенье": "Сладости",
+    "джем": "Сладости",
+    "повидл": "Сладости",
+    "мед": "Сладости",
     "чай": "Кофе и чай",
     "кофе": "Кофе и чай",
     "вода": "Напитки",
     "сок": "Напитки",
-        "алкоголь": "Алкоголь",
+    "алкоголь": "Алкоголь",
     "вино": "Алкоголь",
     "вина": "Алкоголь",
     "пиво": "Алкоголь",
@@ -439,5 +587,134 @@ def report_by_whom(member_id: int, category: str | None = None):
             key = whom or "не указано"
             totals[key] = totals.get(key, 0) + (price or 0) * (qty or 1)
         return sorted(totals.items(), key=lambda x: -x[1])
+    finally:
+        s.close()
+
+# ── Дополнительные отчёты ──────────────────────────────────────────────
+
+def price_history(member_id: int, product: str):
+    """История цен на товар по normalized_name."""
+    s = Session()
+    try:
+        rows = (s.query(TransactionItem.normalized_name, TransactionItem.name,
+                        TransactionItem.price, TransactionItem.quantity,
+                        TransactionItem.created_at, Transaction.merchant)
+                .join(Transaction, Transaction.id == TransactionItem.transaction_id)
+                .filter(TransactionItem.member_id == member_id,
+                        TransactionItem.normalized_name.ilike(f"%{product.lower()}%"))
+                .order_by(TransactionItem.created_at.desc())
+                .limit(50).all())
+        return rows
+    finally:
+        s.close()
+
+
+def compare_months(member_id: int):
+    """Сравнение текущего месяца с предыдущим по категориям."""
+    now = datetime.utcnow()
+    cur_start = datetime(now.year, now.month, 1)
+    if now.month == 1:
+        prev_start = datetime(now.year - 1, 12, 1)
+        prev_end = datetime(now.year, 1, 1)
+    else:
+        prev_start = datetime(now.year, now.month - 1, 1)
+        prev_end = cur_start
+
+    s = Session()
+    try:
+        def totals(start, end):
+            rows = (s.query(TransactionItem.category, TransactionItem.price, TransactionItem.quantity)
+                    .filter(TransactionItem.member_id == member_id,
+                            TransactionItem.created_at >= start,
+                            TransactionItem.created_at < end)
+                    .all())
+            d = {}
+            for cat, price, qty in rows:
+                d[cat] = d.get(cat, 0) + (price or 0) * (qty or 1)
+            return d
+
+        cur = totals(cur_start, datetime.now())
+        prev = totals(prev_start, prev_end)
+        return cur, prev
+    finally:
+        s.close()
+
+
+def basket(member_id: int, limit: int = 20):
+    """Топ частых товаров: сколько раз, средняя цена, последняя цена."""
+    s = Session()
+    try:
+        rows = (s.query(TransactionItem.normalized_name, TransactionItem.price,
+                        TransactionItem.quantity, TransactionItem.created_at)
+                .filter(TransactionItem.member_id == member_id)
+                .all())
+        stats = {}
+        for name, price, qty, dt in rows:
+            if not name:
+                continue
+            st = stats.setdefault(name, {"count": 0, "sum": 0.0, "last": None, "last_dt": None})
+            st["count"] += 1
+            st["sum"] += (price or 0) * (qty or 1)
+            if st["last_dt"] is None or dt > st["last_dt"]:
+                st["last_dt"] = dt
+                st["last"] = price or 0
+        result = []
+        for name, st in stats.items():
+            result.append((name, st["count"], st["sum"], st["last"]))
+        result.sort(key=lambda x: -x[1])
+        return result[:limit]
+    finally:
+        s.close()
+
+
+def family_summary():
+    """Список участников и их расходы за месяц."""
+    now = datetime.utcnow()
+    start = datetime(now.year, now.month, 1)
+    s = Session()
+    try:
+        members = s.query(Member).all()
+        out = []
+        for m in members:
+            exp = sum(t.amount for t in s.query(Transaction).filter(
+                Transaction.member_id == m.id,
+                Transaction.created_at >= start,
+                Transaction.type == "expense"
+            ).all())
+            out.append((m.name, exp))
+        return out
+    finally:
+        s.close()
+
+
+def last_transaction_id(member_id: int):
+    s = Session()
+    try:
+        tx = (s.query(Transaction)
+              .filter(Transaction.member_id == member_id)
+              .order_by(Transaction.created_at.desc())
+              .first())
+        return tx.id if tx else None
+    finally:
+        s.close()
+
+
+def update_transaction(tx_id: int, member_id: int,
+                       category: str | None = None,
+                       for_whom: str | None = None,
+                       is_gift: bool | None = None):
+    s = Session()
+    try:
+        tx = s.query(Transaction).filter_by(id=tx_id, member_id=member_id).first()
+        if not tx:
+            return False
+        if category is not None:
+            tx.category = category
+        if for_whom is not None:
+            tx.for_whom = for_whom
+        if is_gift is not None:
+            tx.is_gift = is_gift
+        s.commit()
+        return True
     finally:
         s.close()
