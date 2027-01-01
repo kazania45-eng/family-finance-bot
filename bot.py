@@ -430,10 +430,148 @@ async def cmd_fixwhom(message: Message):
     else:
         await message.answer("Не удалось изменить.")
 
+# ── Семья ──────────────────────────────────────────────────────────────
+
+@dp.message(Command("whoami"))
+async def cmd_whoami(message: Message):
+    m = db.get_or_create_member(message.from_user.id, message.from_user.first_name or "Пользователь")
+    await message.answer(
+        f"👤 {m.name}\nID: {m.id}\nTelegram ID: {m.telegram_id}\nРоль: {m.role}"
+    )
+
+
+@dp.message(Command("family"))
+async def cmd_family(message: Message):
+    rows = db.family_summary()
+    lines = [f"{name} (id {mid}, {role}): {exp:.2f} ₽" for name, mid, role, exp in rows]
+    await message.answer("👨‍👩‍👧 Семья за месяц:\n" + "\n".join(lines))
+
+
+@dp.message(Command("invite"))
+async def cmd_invite(message: Message):
+    parts = message.text.split(maxsplit=2)
+    if len(parts) < 3:
+        await message.answer("Напиши: /invite <telegram_id> <имя>")
+        return
+    try:
+        tg_id = int(parts[1])
+    except ValueError:
+        await message.answer("Telegram ID должен быть числом.")
+        return
+    name = parts[2].strip()
+    m = db.get_or_create_member(tg_id, name)
+    await message.answer(f"✅ Участник {m.name} добавлен (id {m.id}). Пусть напишет /start боту.")
+
+
+# ── Бюджеты ────────────────────────────────────────────────────────────
+
+@dp.message(Command("budget"))
+async def cmd_budget(message: Message):
+    m = db.get_or_create_member(message.from_user.id)
+    parts = message.text.split(maxsplit=3)
+    if len(parts) >= 2 and parts[1].lower() == "set":
+        if len(parts) < 4:
+            await message.answer("Напиши: /budget set <категория> <сумма>")
+            return
+        category = parts[2].strip()
+        try:
+            limit = float(parts[3].replace(",", "."))
+        except ValueError:
+            await message.answer("Сумма должна быть числом.")
+            return
+        db.set_budget(m.id, category, limit)
+        await message.answer(f"✅ Лимит на «{category}»: {limit:.2f} ₽")
+        return
+    rows = db.list_budgets(m.id)
+    if not rows:
+        await message.answer("Бюджеты не заданы. Напиши: /budget set <категория> <сумма>")
+        return
+    lines = []
+    for bid, cat, lim, spent in rows:
+        pct = spent / lim * 100 if lim else 0
+        lines.append(f"{cat}: {spent:.2f} / {lim:.2f} ₽ ({pct:.0f}%)")
+    await message.answer("📊 Бюджеты:\n" + "\n".join(lines))
+
+
+# ── Регулярные платежи ─────────────────────────────────────────────────
+
+@dp.message(Command("recurring"))
+async def cmd_recurring(message: Message):
+    m = db.get_or_create_member(message.from_user.id)
+    parts = message.text.split(maxsplit=5)
+    if len(parts) >= 2 and parts[1].lower() == "add":
+        if len(parts) < 5:
+            await message.answer("Напиши: /recurring add <сумма> <категория> <описание> [день]")
+            return
+        try:
+            amount = float(parts[2].replace(",", "."))
+        except ValueError:
+            await message.answer("Сумма должна быть числом.")
+            return
+        category = parts[3].strip()
+        description = parts[4].strip()
+        day = 1
+        if len(parts) >= 6:
+            try:
+                day = int(parts[5])
+            except ValueError:
+                day = 1
+        db.add_recurring(m.id, amount, category, description, day)
+        await message.answer(f"✅ Регулярный платёж: {amount:.2f} ₽ · {category} · {description} · {day} число")
+        return
+    if len(parts) >= 2 and parts[1].lower() == "del":
+        if len(parts) < 3:
+            await message.answer("Напиши: /recurring del <id>")
+            return
+        try:
+            rid = int(parts[2])
+        except ValueError:
+            await message.answer("ID должен быть числом.")
+            return
+        if db.delete_recurring(m.id, rid):
+            await message.answer(f"✅ Удалён платёж #{rid}")
+        else:
+            await message.answer("Не найден.")
+        return
+    rows = db.list_recurring(m.id)
+    if not rows:
+        await message.answer("Регулярных платежей нет. Напиши: /recurring add <сумма> <категория> <описание> [день]")
+        return
+    lines = [f"#{r.id}: {r.amount:.2f} ₽ · {r.category} · {r.description} · {r.day_of_month} число"
+             for r in rows]
+    await message.answer("🔁 Регулярные платежи:\n" + "\n".join(lines))
+
+
+# ── Напоминания (проверка раз в час) ───────────────────────────────────
+
+async def _reminder_loop():
+    while True:
+        try:
+            members = db.family_summary()
+            for name, mid, role, _ in members:
+                due = db.due_recurring(mid)
+                for r in due:
+                    member = db.find_member_by_tg_by_id(mid)
+                    if member:
+                        try:
+                            await bot.send_message(
+                                member.telegram_id,
+                                f"🔔 Напоминание: {r.description}\n"
+                                f"Сумма: {r.amount:.2f} ₽ · {r.category}\n"
+                                f"День: {r.day_of_month}"
+                            )
+                        except Exception:
+                            pass
+                    db.mark_recurring_reminded(r.id)
+        except Exception:
+            pass
+        await asyncio.sleep(3600)
+
 
 async def main():
     db.init_db()
     db.seed_categories()
+    asyncio.create_task(_reminder_loop())
     print("Бот запущен. Ctrl+C — остановить.")
     await dp.start_polling(bot)
 

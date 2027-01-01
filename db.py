@@ -718,3 +718,212 @@ def update_transaction(tx_id: int, member_id: int,
         return True
     finally:
         s.close()
+
+# ── Семейный доступ ────────────────────────────────────────────────────
+
+class Family(Base):
+    __tablename__ = "families"
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), default="Моя семья")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+def get_or_create_family() -> Family:
+    s = Session()
+    try:
+        fam = s.query(Family).first()
+        if not fam:
+            fam = Family(name="Моя семья")
+            s.add(fam)
+            s.commit()
+            s.refresh(fam)
+        return fam
+    finally:
+        s.close()
+
+
+def link_member_to_family(member_id: int, family_id: int):
+    s = Session()
+    try:
+        m = s.query(Member).filter_by(id=member_id).first()
+        if m:
+            m.family_id = family_id
+            s.commit()
+    finally:
+        s.close()
+
+
+def family_summary():
+    now = datetime.utcnow()
+    start = datetime(now.year, now.month, 1)
+    s = Session()
+    try:
+        members = s.query(Member).all()
+        out = []
+        for m in members:
+            exp = sum(t.amount for t in s.query(Transaction).filter(
+                Transaction.member_id == m.id,
+                Transaction.created_at >= start,
+                Transaction.type == "expense"
+            ).all())
+            out.append((m.name, m.id, m.role, exp))
+        return out
+    finally:
+        s.close()
+
+
+def find_member_by_tg(telegram_id: int):
+    s = Session()
+    try:
+        return s.query(Member).filter_by(telegram_id=telegram_id).first()
+    finally:
+        s.close()
+
+
+# ── Бюджеты ────────────────────────────────────────────────────────────
+
+class Budget(Base):
+    __tablename__ = "budgets"
+    id = Column(Integer, primary_key=True)
+    member_id = Column(Integer, ForeignKey("members.id"), nullable=False, index=True)
+    category = Column(String(100), nullable=False)
+    limit_amount = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+def set_budget(member_id: int, category: str, limit_amount: float):
+    s = Session()
+    try:
+        b = s.query(Budget).filter_by(member_id=member_id, category=category).first()
+        if b:
+            b.limit_amount = limit_amount
+        else:
+            s.add(Budget(member_id=member_id, category=category, limit_amount=limit_amount))
+        s.commit()
+    finally:
+        s.close()
+
+
+def list_budgets(member_id: int):
+    now = datetime.utcnow()
+    start = datetime(now.year, now.month, 1)
+    s = Session()
+    try:
+        budgets = s.query(Budget).filter_by(member_id=member_id).all()
+        out = []
+        for b in budgets:
+            spent = sum((it.price or 0) * (it.quantity or 1)
+                        for it in s.query(TransactionItem).filter(
+                            TransactionItem.member_id == member_id,
+                            TransactionItem.category == b.category,
+                            TransactionItem.created_at >= start
+                        ).all())
+            out.append((b.id, b.category, b.limit_amount, spent))
+        return out
+    finally:
+        s.close()
+
+
+def check_budget_alert(member_id: int, category: str) -> str | None:
+    s = Session()
+    try:
+        b = s.query(Budget).filter_by(member_id=member_id, category=category).first()
+        if not b:
+            return None
+        now = datetime.utcnow()
+        start = datetime(now.year, now.month, 1)
+        spent = sum((it.price or 0) * (it.quantity or 1)
+                    for it in s.query(TransactionItem).filter(
+                        TransactionItem.member_id == member_id,
+                        TransactionItem.category == category,
+                        TransactionItem.created_at >= start
+                    ).all())
+        if spent > b.limit_amount:
+            return f"⚠️ Бюджет «{category}» превышен: {spent:.2f} / {b.limit_amount:.2f} ₽"
+        return None
+    finally:
+        s.close()
+
+
+# ── Регулярные платежи ─────────────────────────────────────────────────
+
+class RecurringPayment(Base):
+    __tablename__ = "recurring_payments"
+    id = Column(Integer, primary_key=True)
+    member_id = Column(Integer, ForeignKey("members.id"), nullable=False, index=True)
+    amount = Column(Float, nullable=False)
+    category = Column(String(100), default="прочее")
+    description = Column(String(200), default="")
+    day_of_month = Column(Integer, default=1)
+    last_reminded = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+def add_recurring(member_id: int, amount: float, category: str,
+                  description: str, day_of_month: int = 1):
+    s = Session()
+    try:
+        s.add(RecurringPayment(
+            member_id=member_id, amount=amount, category=category,
+            description=description, day_of_month=day_of_month
+        ))
+        s.commit()
+    finally:
+        s.close()
+
+
+def list_recurring(member_id: int):
+    s = Session()
+    try:
+        return s.query(RecurringPayment).filter_by(member_id=member_id).all()
+    finally:
+        s.close()
+
+
+def delete_recurring(member_id: int, rid: int) -> bool:
+    s = Session()
+    try:
+        r = s.query(RecurringPayment).filter_by(id=rid, member_id=member_id).first()
+        if not r:
+            return False
+        s.delete(r)
+        s.commit()
+        return True
+    finally:
+        s.close()
+
+
+def due_recurring(member_id: int):
+    """Платежи, у которых день месяца сегодня и ещё не напоминали."""
+    now = datetime.utcnow()
+    s = Session()
+    try:
+        rows = s.query(RecurringPayment).filter_by(member_id=member_id).all()
+        out = []
+        for r in rows:
+            if r.day_of_month != now.day:
+                continue
+            if r.last_reminded and r.last_reminded.date() == now.date():
+                continue
+            out.append(r)
+        return out
+    finally:
+        s.close()
+
+
+def mark_recurring_reminded(rid: int):
+    s = Session()
+    try:
+        r = s.query(RecurringPayment).filter_by(id=rid).first()
+        if r:
+            r.last_reminded = datetime.utcnow()
+            s.commit()
+    finally:
+        s.close()
+
+def find_member_by_id(member_id: int):
+    s = Session()
+    try:
+        return s.query(Member).filter_by(id=member_id).first()
+    finally:
+        s.close()
